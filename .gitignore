@@ -1,0 +1,40 @@
+# --- Segredos / credenciais ---
+.env
+.env.*
+*.key
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# --- Datasets e resultados gerados (podem ser grandes ou conter dados sensíveis) ---
+*.json
+!package.json
+resultado_exemplo.json
+resultados_llm.json
+dataset_e2e_llm_refactor.json
+
+# --- Repositórios clonados para mineração (ex: OpenRefine) ---
+mineracao/repos/
+mineracao/*/.git/
+
+# --- Sistema operacional ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+*.swp
+
+# --- Planilhas temporárias do Excel/LibreOffice ---
+~$*.xlsx
+~$*.docx
+.~lock.*#

@@ -1,21 +1,11 @@
 """
-Script de mineração de commits (PyDriller) — versão parametrizada para
-rodar em múltiplos projetos sem duplicar código.
+Script de mineração de commits (PyDriller) — versão parametrizada com contadores
+para registar o volume bruto e o funil de filtragem exigido pelo orientador.
 
 Uso:
-    Rode este script DE DENTRO da pasta do repositório que você quer minerar
-    (ele usa repo_path = "." — a pasta atual precisa ser um repositório Git).
-
     python minerar_commits.py --projeto openrefine
     python minerar_commits.py --projeto projeto2
     python minerar_commits.py --projeto projeto3
-
-O resultado é salvo em:
-    mineracao/datasets/dataset_<projeto>.json
-
-(o caminho de saída é relativo à pasta onde está ESTE script, não à pasta
-do repositório sendo minerado — então funciona independente de onde você
-rodar o comando, desde que esteja dentro do repo)
 """
 
 import argparse
@@ -27,9 +17,9 @@ MAX_FILES = 50
 MAX_FILE_LINES = 10000
 
 # Arquivos que nunca devem ser classificados como código ou teste relevante
-# (lockfiles, fixtures, binários) — evita poluir o dataset e o custo de LLM
-# depois.
+# Adicionar "package.json" à lista de padrões irrelevantes para evitar ruído de dependências
 PADROES_ARQUIVOS_IRRELEVANTES = [
+    "package.json",           
     "package-lock.json",
     "yarn.lock",
     "pnpm-lock.yaml",
@@ -116,27 +106,36 @@ def is_refactor(msg):
 
 
 # --------------------------------
-# MINERAÇÃO
+# MINERAÇÃO COM CONTADORES DE FUNIL
 # --------------------------------
 
 def minerar(repo_path="."):
     dados = []
+    
+    # Contadores para o funil de mineração (antes e depois)
+    total_bruto_commits = 0
+    descartados_muitos_arquivos = 0
+    descartados_sem_codigo_relevante = 0
 
+    print("A analisar o histórico de commits do repositório...")
     for c in Repository(repo_path).traverse_commits():
+        total_bruto_commits += 1
 
+        # Filtro: Commits com demasiados ficheiros modificados
         if len(c.modified_files) > MAX_FILES:
+            descartados_muitos_arquivos += 1
             continue
 
         test_changes = []
         code_changes = []
 
         for f in c.modified_files:
-
             path = (f.new_path or f.old_path or "").lower()
 
             before = f.source_code_before or ""
             after = f.source_code or ""
 
+            # Filtro: Ficheiros individuais demasiado longos
             if (
                 len(before.splitlines()) > MAX_FILE_LINES
                 or len(after.splitlines()) > MAX_FILE_LINES
@@ -160,14 +159,13 @@ def minerar(repo_path="."):
         has_e2e = len(test_changes) > 0
         has_code = len(code_changes) > 0
 
-        # Mantém somente commits com alteração de código
+        # Filtro: Mantém somente commits com alteração de código de produção relevante
         if not has_code:
+            descartados_sem_codigo_relevante += 1
             continue
 
         dados.append({
             "commit": c.hash,
-            # hash do commit pai, útil depois para validação empírica
-            # (git checkout antes/depois da mudança)
             "parent_commit": c.parents[0] if c.parents else None,
             "message": c.msg,
             "is_refactor_hint": is_refactor(c.msg),
@@ -177,15 +175,25 @@ def minerar(repo_path="."):
             "test_changes": test_changes
         })
 
+    # Relatório detalhado do funil impresso no terminal
+    print("\n========================================")
+    print("      RELATÓRIO DO FUNIL DE MINERAÇÃO   ")
+    print("========================================")
+    print(f" Total Bruto de Commits no Repositório: {total_bruto_commits}")
+    print(f" Descartados (> {MAX_FILES} ficheiros): {descartados_muitos_arquivos}")
+    print(f" Descartados (Sem código de produção): {descartados_sem_codigo_relevante}")
+    print(f" Dataset de Facto Consolidado (Válidos): {len(dados)}")
+    print("========================================\n")
+
     return dados
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Minerador de commits para o experimento LLM.")
+    parser = argparse.ArgumentParser(description="Minerador de commits com métricas de funil para o experimento LLM.")
     parser.add_argument(
         "--projeto",
         required=True,
-        help="Nome do projeto (usado no nome do arquivo de saída), ex: openrefine, projeto2, projeto3"
+        help="Nome do projeto (usado no nome do ficheiro de saída), ex: openrefine, geogebra, cypress-realworld"
     )
     parser.add_argument(
         "--repo-path",
@@ -215,8 +223,7 @@ def main():
     with open(caminho_saida, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
 
-    print(f"OK! Total de commits: {len(dados)}")
-    print(f"Salvo em: {caminho_saida}")
+    print(f"OK! Dataset salvo em: {caminho_saida}")
 
 
 if __name__ == "__main__":

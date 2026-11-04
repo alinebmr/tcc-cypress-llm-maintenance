@@ -1,6 +1,6 @@
 """
 Extrai features (características) de cada caso da Categoria B, a partir do
-resultados_<projeto>.json já existente - SEM chamar a API de novo (grátis).
+resultados_<projeto>_categoria_B.json já existente - SEM chamar a API de novo (grátis).
 
 Features extraídas:
 - tamanho_diff_caracteres: tamanho do diff em caracteres
@@ -15,17 +15,13 @@ Junta essas features com o resultado da LLM (llm_precisa_mudar_teste,
 concorda_com_humano) para permitir análise estatística (RQ3).
 
 Uso:
-    python extrair_features_categoria_b.py --projeto openrefine --entrada resultados_openrefine.json
-    (repita para cada projeto, ou rode para vários de uma vez com --entrada glob)
-
-Gera:
-    features_categoria_b_<projeto>.json
-    features_categoria_b_<projeto>.csv  (mais fácil de abrir/analisar depois)
+    python extrair_features_categoria_b.py --projeto openrefine --entrada outputs/resultados_openrefine_categoria_B.json
 """
 
 import argparse
 import csv
 import json
+import os
 import re
 
 
@@ -68,15 +64,21 @@ def extrair_features(caso):
 def main():
     parser = argparse.ArgumentParser(description="Extrai features da Categoria B para análise (RQ3).")
     parser.add_argument("--projeto", required=True)
-    parser.add_argument("--entrada", default=None, help="Caminho do resultados_<projeto>.json")
+    parser.add_argument("--entrada", default=None, help="Caminho do resultados_<projeto>_categoria_B.json")
     args = parser.parse_args()
 
-    caminho_entrada = args.entrada or f"../experimento_llm/outputs/resultados_{args.projeto}.json"
+    # Caminho ajustado para refletir o nome correto gerado pelo script da Categoria B
+    caminho_entrada = args.entrada or os.path.join("outputs", f"resultados_{args.projeto}_categoria_B.json")
+    if not os.path.exists(caminho_entrada):
+        caminho_entrada = f"../experimento_llm/outputs/resultados_{args.projeto}_categoria_B.json"
 
+    print(f"Lendo dados de: {os.path.abspath(caminho_entrada)}")
     with open(caminho_entrada, "r", encoding="utf-8") as f:
         resultados = json.load(f)
 
-    casos_b = [r for r in resultados if r.get("categoria") == "B_codigo_mudou_teste_nao_mudou"]
+    # Garante compatibilidade caso o JSON seja uma lista direta ou um dicionário com chave
+    casos = resultados.get("commits", resultados) if isinstance(resultados, dict) else resultados
+    casos_b = [r for r in casos if r.get("categoria") == "B_codigo_mudou_teste_nao_mudou"]
 
     print(f"Extraindo features de {len(casos_b)} casos de Categoria B do projeto '{args.projeto}'...")
 
@@ -90,18 +92,19 @@ def main():
             "concorda_com_humano": caso.get("concorda_com_humano", ""),
             "llm_justificativa": caso.get("llm_justificativa", ""),
             **features,
-            "Decisao_LLM_Necessidade_Manutencao": caso.get(
-            "llm_precisa_mudar_teste", ""
-            ),
+            "Decisao_LLM_Necessidade_Manutencao": caso.get("llm_precisa_mudar_teste", ""),
             "Necessidade_Real_Manutencao": "",
         }
         registros.append(registro)
 
-    arquivo_json = f"processed_outputs/features_categoria_b_{args.projeto}.json"
+    # Cria o diretório de saída automaticamente se não existir
+    os.makedirs("processed_outputs", exist_ok=True)
+
+    arquivo_json = os.path.join("processed_outputs", f"features_categoria_b_{args.projeto}.json")
     with open(arquivo_json, "w", encoding="utf-8") as f:
         json.dump(registros, f, ensure_ascii=False, indent=2)
 
-    arquivo_csv = f"processed_outputs/features_categoria_b_{args.projeto}.csv"
+    arquivo_csv = os.path.join("processed_outputs", f"features_categoria_b_{args.projeto}.csv")
     if registros:
         with open(arquivo_csv, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=list(registros[0].keys()))
@@ -111,7 +114,7 @@ def main():
     print(f"Salvo: {arquivo_json}")
     print(f"Salvo: {arquivo_csv}")
 
-    # Resumo rápido: tamanho médio do diff por SIM/NAO
+    # Resumo rápido: tamanho médio do diff por decisão
     from collections import defaultdict
     grupos = defaultdict(list)
     for r in registros:

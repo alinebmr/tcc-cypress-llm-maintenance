@@ -1,0 +1,14 @@
+org.openrefine.wikidata.commands
+org.openrefine.wikidata.editing
+org.openrefine.wikidata.exporters
+org.openrefine.wikidata.manifests
+org.openrefine.wikidata.operations
+org.openrefine.wikidata.qa
+org.openrefine.wikidata.qa.scrutinizers
+org.openrefine.wikidata.schema
+org.openrefine.wikidata.schema.entityvalues
+org.openrefine.wikidata.schema.exceptions
+org.openrefine.wikidata.schema.strategies
+org.openrefine.wikidata.updates
+org.openrefine.wikidata.updates.scheduler
+org.openrefine.wikidata.utils
